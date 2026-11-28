@@ -1,0 +1,31 @@
+#!/usr/bin/env python3
+"""Launcher that works both from a clone and from an installed prefix.
+
+An installed layout keeps this file in PREFIX/bin and the package in
+PREFIX/lib/localscout, so the package directory is added to sys.path instead of
+depending on a pip install.
+"""
+
+import os
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+CANDIDATES = (
+    HERE.parent,
+    HERE.parent / "lib" / "localscout",
+    Path(os.environ["LOCALSCOUT_LIB"]) if os.environ.get("LOCALSCOUT_LIB") else None,
+)
+
+for candidate in CANDIDATES:
+    if candidate and (candidate / "localscout" / "__init__.py").is_file():
+        sys.path.insert(0, str(candidate))
+        break
+else:
+    sys.stderr.write("localscout: cannot find the localscout package next to %s\n" % HERE)
+    raise SystemExit(1)
+
+from localscout.cli import main  # noqa: E402
+
+if __name__ == "__main__":
+    sys.exit(main())

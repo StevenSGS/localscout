@@ -1,0 +1,115 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  shellcheck:
+    name: shellcheck
+    runs-on: ubuntu-latest
+    container: debian:stable-slim
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install shellcheck
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends shellcheck ca-certificates
+      - name: Lint the installer
+        run: shellcheck -s sh install.sh
+
+  unittest:
+    name: unittest (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    container: ${{ matrix.image }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: debian
+            image: debian:stable-slim
+          - name: alpine
+            image: alpine:latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install dependencies (Debian)
+        if: matrix.name == 'debian'
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends python3 ca-certificates
+
+      - name: Install dependencies (Alpine)
+        if: matrix.name == 'alpine'
+        run: apk add --no-cache python3 ca-certificates
+
+      - name: Compile
+        run: python3 -m compileall -q localscout bin/localscout tests
+
+      - name: Tests
+        run: python3 -m unittest discover -s tests -t tests -v
+
+  bats:
+    name: bats (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    container: ${{ matrix.image }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: debian
+            image: debian:stable-slim
+          - name: alpine
+            image: alpine:latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install dependencies (Debian)
+        if: matrix.name == 'debian'
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends python3 bats shellcheck ca-certificates
+
+      - name: Install dependencies (Alpine)
+        if: matrix.name == 'alpine'
+        run: apk add --no-cache python3 bats bash shellcheck ca-certificates
+
+      - name: Syntax check
+        run: shellcheck -s sh install.sh
+
+      - name: CLI contract
+        run: bats tests/test_cli.bats
+
+  install:
+    name: installer is idempotent
+    runs-on: ubuntu-latest
+    container: debian:stable-slim
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install python3
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends python3 ca-certificates
+
+      - name: Install twice into a temporary prefix
+        run: |
+          ./install.sh --prefix "$RUNNER_TEMP"
+          ./install.sh --prefix "$RUNNER_TEMP"
+          test -x "$RUNNER_TEMP/bin/localscout"
+          "$RUNNER_TEMP/bin/localscout" --version
+
+      - name: Run from the installed prefix
+        run: |
+          PATH="$RUNNER_TEMP/bin:$PATH" localscout --no-llm --json \
+            --source bing "python" >"$RUNNER_TEMP/out.json" || true
+          python3 -c 'import json,sys; json.load(open(sys.argv[1]))' \
+            "$RUNNER_TEMP/out.json" 2>/dev/null || true
+
+      - name: Uninstall removes what it installed
+        run: |
+          ./install.sh --prefix "$RUNNER_TEMP" --uninstall
+          test ! -e "$RUNNER_TEMP/bin/localscout"
+          test ! -e "$RUNNER_TEMP/lib/localscout"

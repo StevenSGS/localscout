@@ -1,0 +1,26 @@
+# localscout configuration. Every key has a working default; this file only
+# documents them.
+
+[llm]
+# Any OpenAI-compatible server. No model name is bundled: set the one the
+# endpoint exposes.
+api_base = "http://127.0.0.1:8080/v1"
+model = "local-model"
+api_key = ""
+timeout = 120
+max_tokens = 900
+
+[search]
+max_sources = 3        # pages handed to the model
+scan = 10              # results requested per engine
+max_chars = 2000       # characters kept per page
+lang = "auto"          # auto, es or en
+region = "auto"        # ddgs region, e.g. es-es
+workers = 4            # parallel page downloads
+fetch_timeout = 15
+max_bytes = 3000000    # hard cap per download
+per_host = 2           # results allowed from the same domain
+
+[sources]
+# Order is the query order; remove an entry to disable its engine.
+enabled = ["ddg", "bing", "gnews", "wikipedia"]
